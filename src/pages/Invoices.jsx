@@ -3,11 +3,14 @@ import { Plus, AlertTriangle, Clock, CheckCircle, Search, Link2, XCircle } from 
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
+import { TrendStatCard } from '../components/ui/TrendStatCard'
 import { Modal, FormField, Input, Select } from '../components/ui/Modal'
 import { formatCurrency, formatDate, daysUntil, toBase } from '../lib/utils'
 import { estadoMap, isOverdue, isOpen, computeIgv } from '../lib/invoices'
 import { mockContacts } from '../data/mockData'
 import { useFinance } from '../context/financeStore'
+import { useInventory } from '../context/inventoryStore'
+import { POSITIVE, NEGATIVE, WARNING, INFO, BRAND_DARK, TEXT_POSITIVE, TEXT_NEGATIVE, TEXT_WARNING, TEXT_INFO } from '../lib/theme'
 
 const tabs = ['Todas', 'Emitidas', 'Recibidas']
 const today = () => new Date().toISOString().slice(0, 10)
@@ -16,10 +19,13 @@ const emptyForm = { serie: '', contact: '', ruc: '', type: 'issued', currency: '
 
 export default function Invoices() {
   const { invoices, accounts, exchangeRate, addInvoice, anularInvoice, payInvoice } = useFinance()
+  const { products, registrarEntrada, registrarSalida } = useInventory()
   const [tab, setTab] = useState('Todas')
   const [search, setSearch] = useState('')
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState(emptyForm)
+  const [useLines, setUseLines] = useState(false)
+  const [lines, setLines] = useState([])
   const [payTarget, setPayTarget] = useState(null)
   const [payForm, setPayForm] = useState({ monto: '', fecha: '', account: '', tipoCambio: '' })
 
@@ -34,28 +40,68 @@ export default function Invoices() {
   const totalPayable    = invoices.filter(i => i.type === 'received' && isOpen(i)).reduce((s, i) => s + toBase(i.saldoPendiente, i.currency, exchangeRate), 0)
   const totalOverdue    = invoices.filter(isOverdue).length
 
-  const igvPreview = computeIgv(parseFloat(form.subtotal) || 0)
-  const totalPreview = (parseFloat(form.subtotal) || 0) + (form.igv === '' ? igvPreview : parseFloat(form.igv) || 0)
+  const linesSubtotal = lines.reduce((s, l) => s + (parseFloat(l.cantidad) || 0) * (parseFloat(l.precio) || 0), 0)
+  const effectiveSubtotal = useLines ? linesSubtotal : (parseFloat(form.subtotal) || 0)
+  const igvPreview = computeIgv(effectiveSubtotal)
+  const totalPreview = effectiveSubtotal + (useLines || form.igv === '' ? igvPreview : parseFloat(form.igv) || 0)
 
   const selectContact = (name) => {
     const c = mockContacts.find((x) => x.name === name)
     setForm((f) => ({ ...f, contact: name, ruc: c?.ruc || '' }))
   }
 
+  const addLine = () => setLines((prev) => [...prev, { productId: '', cantidad: '', precio: '' }])
+  const removeLine = (i) => setLines((prev) => prev.filter((_, idx) => idx !== i))
+  const updateLine = (i, patch) => setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)))
+  const selectLineProduct = (i, productId) => {
+    const p = products.find((x) => x.id === productId)
+    const suggested = form.type === 'received' ? p?.cup : p?.precioVenta
+    updateLine(i, { productId, precio: suggested != null ? String(suggested) : '' })
+  }
+  const toggleUseLines = (checked) => {
+    setUseLines(checked)
+    if (checked && lines.length === 0) addLine()
+  }
+
   const handleSubmit = (e) => {
     e.preventDefault()
-    const subtotal = parseFloat(form.subtotal) || 0
-    const igv = form.igv === '' ? computeIgv(subtotal) : parseFloat(form.igv) || 0
+    const subtotal = useLines ? linesSubtotal : (parseFloat(form.subtotal) || 0)
+    const igv = useLines ? computeIgv(subtotal) : (form.igv === '' ? computeIgv(subtotal) : parseFloat(form.igv) || 0)
+    const invoiceId = Date.now().toString()
+    const tipoCambio = form.currency === 'USD' ? (parseFloat(form.tipoCambio) || exchangeRate) : 1
     addInvoice({
-      id: Date.now().toString(),
+      id: invoiceId,
       serie: form.serie, contact: form.contact, ruc: form.ruc, type: form.type,
-      currency: form.currency,
-      tipoCambio: form.currency === 'USD' ? (parseFloat(form.tipoCambio) || exchangeRate) : 1,
+      currency: form.currency, tipoCambio,
       subtotal, igv, total: +(subtotal + igv).toFixed(2),
       date: form.date, dueDate: form.dueDate,
     })
+
+    // Vincula las líneas de producto con el inventario: la compra entra a
+    // stock (recalcula CUP) y la venta descuenta al CUP vigente (COGS).
+    if (useLines) {
+      for (const l of lines) {
+        const cantidad = parseFloat(l.cantidad) || 0
+        if (!l.productId || cantidad <= 0) continue
+        if (form.type === 'received') {
+          registrarEntrada({
+            productId: l.productId, cantidad,
+            costoUnitario: toBase(parseFloat(l.precio) || 0, form.currency, tipoCambio),
+            fecha: form.date, motivo: `Compra factura ${form.serie}`, refInvoiceId: invoiceId,
+          })
+        } else {
+          registrarSalida({
+            productId: l.productId, cantidad,
+            fecha: form.date, motivo: `Venta factura ${form.serie}`, refInvoiceId: invoiceId,
+          })
+        }
+      }
+    }
+
     setShowModal(false)
     setForm(emptyForm)
+    setLines([])
+    setUseLines(false)
   }
 
   const openPayModal = (inv) => {
@@ -84,20 +130,10 @@ export default function Invoices() {
       </div>
 
       {/* Summary */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '20px' }}>
-        {[
-          { label: 'Por cobrar', value: formatCurrency(totalReceivable, 'PEN'), color: '#b36200', bg: 'rgba(255,149,0,0.07)', border: 'rgba(255,149,0,0.18)', icon: <Clock size={13} color="#b36200" /> },
-          { label: 'Por pagar',  value: formatCurrency(totalPayable, 'PEN'),    color: '#5856d6', bg: 'rgba(88,86,214,0.07)', border: 'rgba(88,86,214,0.15)', icon: <Clock size={13} color="#5856d6" /> },
-          { label: 'Vencidas',   value: `${totalOverdue} ${totalOverdue === 1 ? 'factura' : 'facturas'}`, color: totalOverdue > 0 ? '#c0392b' : '#1a8a3c', bg: totalOverdue > 0 ? 'rgba(255,59,48,0.07)' : 'rgba(52,199,89,0.07)', border: totalOverdue > 0 ? 'rgba(255,59,48,0.15)' : 'rgba(52,199,89,0.15)', icon: totalOverdue > 0 ? <AlertTriangle size={13} color="#c0392b" /> : <CheckCircle size={13} color="#1a8a3c" /> },
-        ].map(({ label, value, color, bg, border, icon }) => (
-          <div key={label} style={{ padding: '20px 22px', background: bg, border: `1px solid ${border}`, borderRadius: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
-              {icon}
-              <span style={{ fontSize: '11px', color: '#aeaeb2', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</span>
-            </div>
-            <div style={{ fontSize: '22px', fontWeight: '800', color, letterSpacing: '-0.4px' }}>{value}</div>
-          </div>
-        ))}
+      <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
+        <TrendStatCard label="Por cobrar" icon={<Clock size={15} strokeWidth={2.5} />} value={formatCurrency(totalReceivable, 'PEN')} color={WARNING} />
+        <TrendStatCard label="Por pagar" icon={<Clock size={15} strokeWidth={2.5} />} value={formatCurrency(totalPayable, 'PEN')} color={INFO} />
+        <TrendStatCard label="Vencidas" icon={totalOverdue > 0 ? <AlertTriangle size={15} strokeWidth={2.5} /> : <CheckCircle size={15} strokeWidth={2.5} />} value={`${totalOverdue} ${totalOverdue === 1 ? 'factura' : 'facturas'}`} color={totalOverdue > 0 ? NEGATIVE : POSITIVE} />
       </div>
 
       {/* Toolbar */}
@@ -106,10 +142,10 @@ export default function Invoices() {
           {tabs.map((t) => (
             <button key={t} onClick={() => setTab(t)} style={{
               padding: '7px 16px', borderRadius: '9px', border: 'none',
-              background: tab === t ? 'linear-gradient(135deg, #5856d6, #7c6af7)' : 'transparent',
+              background: tab === t ? BRAND_DARK : 'transparent',
               color: tab === t ? '#fff' : '#6e6e73',
               fontSize: '13px', fontWeight: '600', cursor: 'pointer', fontFamily: 'inherit',
-              boxShadow: tab === t ? '0 2px 8px rgba(88,86,214,0.25)' : 'none',
+              boxShadow: tab === t ? '0 2px 8px rgba(0,0,0,0.2)' : 'none',
               transition: 'all 0.18s',
             }}>{t}</button>
           ))}
@@ -143,9 +179,9 @@ export default function Invoices() {
                   onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9fb'}
                   onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                 >
-                  <td style={{ padding: '13px 16px', fontSize: '13px', fontWeight: '700', color: '#5856d6', whiteSpace: 'nowrap' }}>
+                  <td style={{ padding: '13px 16px', fontSize: '13px', fontWeight: '700', color: BRAND_DARK, whiteSpace: 'nowrap' }}>
                     {inv.serie}
-                    {inv.currency === 'USD' && <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: '700', color: '#0055b3' }}>USD</span>}
+                    {inv.currency === 'USD' && <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: '700', color: TEXT_INFO }}>USD</span>}
                     {inv.currency === 'USD' && <div style={{ fontSize: '10px', color: '#aeaeb2', fontWeight: '500', marginTop: '2px' }}>T.C. {inv.tipoCambio}</div>}
                   </td>
                   <td style={{ padding: '13px 16px', fontSize: '13px', fontWeight: '600', color: '#1d1d1f' }}>
@@ -154,13 +190,13 @@ export default function Invoices() {
                   </td>
                   <td style={{ padding: '13px 16px' }}><Badge variant={inv.type === 'issued' ? 'default' : 'muted'}>{inv.type === 'issued' ? 'Emitida' : 'Recibida'}</Badge></td>
                   <td style={{ padding: '13px 16px', whiteSpace: 'nowrap' }}>
-                    <div style={{ fontSize: '12px', fontWeight: '600', color: overdue ? '#c0392b' : inv.estado !== 'pagada' && days <= 7 ? '#b36200' : '#6e6e73' }}>
+                    <div style={{ fontSize: '12px', fontWeight: '600', color: overdue ? TEXT_NEGATIVE : inv.estado !== 'pagada' && days <= 7 ? TEXT_WARNING : '#6e6e73' }}>
                       {formatDate(inv.dueDate)}
                       {isOpen(inv) && <div style={{ fontSize: '10px', fontWeight: '500', marginTop: '2px', opacity: 0.85 }}>{days < 0 ? `Hace ${Math.abs(days)}d` : days === 0 ? 'Hoy' : `En ${days}d`}</div>}
                     </div>
                   </td>
                   <td style={{ padding: '13px 16px', fontSize: '13px', fontWeight: '700', color: '#1d1d1f', whiteSpace: 'nowrap' }}>{formatCurrency(inv.total, inv.currency)}</td>
-                  <td style={{ padding: '13px 16px', fontSize: '13px', fontWeight: '800', color: inv.saldoPendiente > 0 ? '#c0392b' : '#1a8a3c', whiteSpace: 'nowrap' }}>{formatCurrency(inv.saldoPendiente, inv.currency)}</td>
+                  <td style={{ padding: '13px 16px', fontSize: '13px', fontWeight: '800', color: inv.saldoPendiente > 0 ? TEXT_NEGATIVE : TEXT_POSITIVE, whiteSpace: 'nowrap' }}>{formatCurrency(inv.saldoPendiente, inv.currency)}</td>
                   <td style={{ padding: '13px 16px' }}>
                     <Badge variant={overdue ? 'danger' : variant}>{overdue ? 'Vencida' : label}</Badge>
                   </td>
@@ -168,15 +204,15 @@ export default function Invoices() {
                     {isOpen(inv) && (
                       <div style={{ display: 'flex', gap: '6px', whiteSpace: 'nowrap' }}>
                         <button onClick={() => openPayModal(inv)}
-                          style={{ display: 'flex', alignItems: 'center', gap: '5px', background: 'rgba(52,199,89,0.08)', border: '1px solid rgba(52,199,89,0.2)', borderRadius: '9px', padding: '5px 11px', cursor: 'pointer', color: '#1a8a3c', fontSize: '11px', fontWeight: '700', fontFamily: 'inherit', transition: 'all 0.15s' }}
-                          onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(52,199,89,0.14)'}
-                          onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(52,199,89,0.08)'}
+                          style={{ display: 'flex', alignItems: 'center', gap: '5px', background: 'rgba(109,173,147,0.14)', border: '1px solid rgba(109,173,147,0.35)', borderRadius: '9px', padding: '5px 11px', cursor: 'pointer', color: TEXT_POSITIVE, fontSize: '11px', fontWeight: '700', fontFamily: 'inherit', transition: 'all 0.15s' }}
+                          onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(109,173,147,0.24)'}
+                          onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(109,173,147,0.14)'}
                         >
                           <Link2 size={11} /> Vincular pago
                         </button>
                         <button onClick={() => anularInvoice(inv.id)} title="Anular factura"
                           style={{ display: 'flex', alignItems: 'center', background: 'none', border: '1px solid rgba(0,0,0,0.1)', borderRadius: '9px', padding: '5px 8px', cursor: 'pointer', color: '#aeaeb2', fontFamily: 'inherit', transition: 'all 0.15s' }}
-                          onMouseEnter={(e) => e.currentTarget.style.color = '#c0392b'}
+                          onMouseEnter={(e) => e.currentTarget.style.color = TEXT_NEGATIVE}
                           onMouseLeave={(e) => e.currentTarget.style.color = '#aeaeb2'}
                         >
                           <XCircle size={13} />
@@ -212,13 +248,45 @@ export default function Invoices() {
               <FormField label="T.C. (S/ x US$)"><Input type="number" min="0" step="0.001" placeholder={String(exchangeRate)} value={form.tipoCambio} onChange={(e) => setForm({ ...form, tipoCambio: e.target.value })} required /></FormField>
             )}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <FormField label="Subtotal"><Input type="number" placeholder="0.00" min="0" step="0.01" value={form.subtotal} onChange={(e) => setForm({ ...form, subtotal: e.target.value, igv: '' })} required /></FormField>
-            <FormField label="IGV (18%)"><Input type="number" placeholder="0.00" min="0" step="0.01" value={form.igv === '' ? (form.subtotal ? String(igvPreview) : '') : form.igv} onChange={(e) => setForm({ ...form, igv: e.target.value })} /></FormField>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '2px 0 14px' }}>
+            <input type="checkbox" id="useLines" checked={useLines} onChange={(e) => toggleUseLines(e.target.checked)} style={{ width: '15px', height: '15px', accentColor: BRAND_DARK, cursor: 'pointer' }} />
+            <label htmlFor="useLines" style={{ fontSize: '12px', fontWeight: '600', color: '#6e6e73', cursor: 'pointer' }}>Vincular productos de inventario</label>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', marginBottom: '14px', background: 'rgba(88,86,214,0.06)', border: '1px solid rgba(88,86,214,0.15)', borderRadius: '12px' }}>
+
+          {useLines ? (
+            <div style={{ marginBottom: '14px' }}>
+              {lines.map((l, i) => (
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '2fr 0.7fr 0.9fr auto', gap: '8px', marginBottom: '8px', alignItems: 'center' }}>
+                  <Select value={l.productId} onChange={(e) => selectLineProduct(i, e.target.value)} required>
+                    <option value="">Producto...</option>
+                    {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </Select>
+                  <Input type="number" placeholder="Cant." min="0" step="1" value={l.cantidad} onChange={(e) => updateLine(i, { cantidad: e.target.value })} required />
+                  <Input type="number" placeholder="P. unit." min="0" step="0.01" value={l.precio} onChange={(e) => updateLine(i, { precio: e.target.value })} required />
+                  <button type="button" onClick={() => removeLine(i)} title="Quitar línea"
+                    style={{ display: 'flex', alignItems: 'center', background: 'none', border: 'none', cursor: 'pointer', color: '#aeaeb2', padding: '4px' }}>
+                    <XCircle size={16} />
+                  </button>
+                </div>
+              ))}
+              <button type="button" onClick={addLine} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'none', border: '1px dashed rgba(0,0,0,0.16)', borderRadius: '10px', padding: '8px 12px', cursor: 'pointer', color: BRAND_DARK, fontSize: '12px', fontWeight: '700', fontFamily: 'inherit' }}>
+                <Plus size={13} /> Agregar línea
+              </button>
+              <div style={{ fontSize: '11px', color: '#6e6e73', marginTop: '8px', lineHeight: 1.4 }}>
+                {form.type === 'received'
+                  ? 'Cada línea entra al inventario y recalcula el CUP por promedio ponderado.'
+                  : 'Cada línea descuenta stock al CUP vigente y se reconoce como Costo de Ventas.'}
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <FormField label="Subtotal"><Input type="number" placeholder="0.00" min="0" step="0.01" value={form.subtotal} onChange={(e) => setForm({ ...form, subtotal: e.target.value, igv: '' })} required /></FormField>
+              <FormField label="IGV (18%)"><Input type="number" placeholder="0.00" min="0" step="0.01" value={form.igv === '' ? (form.subtotal ? String(igvPreview) : '') : form.igv} onChange={(e) => setForm({ ...form, igv: e.target.value })} /></FormField>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', marginBottom: '14px', background: 'rgba(0,0,0,0.04)', border: '1px solid rgba(0,0,0,0.08)', borderRadius: '12px' }}>
             <span style={{ fontSize: '12px', fontWeight: '600', color: '#6e6e73' }}>Total</span>
-            <span style={{ fontSize: '18px', fontWeight: '800', color: '#5856d6' }}>{formatCurrency(totalPreview, form.currency)}</span>
+            <span style={{ fontSize: '18px', fontWeight: '800', color: BRAND_DARK }}>{formatCurrency(totalPreview, form.currency)}</span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <FormField label="Fecha emisión"><Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required /></FormField>
@@ -239,7 +307,7 @@ export default function Invoices() {
               <div style={{ fontSize: '13px', fontWeight: '700', color: '#1d1d1f' }}>{payTarget.serie} · {payTarget.contact}</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', fontSize: '12px', color: '#6e6e73' }}>
                 <span>Total: <strong>{formatCurrency(payTarget.total, payTarget.currency)}</strong></span>
-                <span>Saldo pendiente: <strong style={{ color: '#c0392b' }}>{formatCurrency(payTarget.saldoPendiente, payTarget.currency)}</strong></span>
+                <span>Saldo pendiente: <strong style={{ color: TEXT_NEGATIVE }}>{formatCurrency(payTarget.saldoPendiente, payTarget.currency)}</strong></span>
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>

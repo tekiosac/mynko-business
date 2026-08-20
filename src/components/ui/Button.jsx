@@ -1,8 +1,10 @@
+import { TINT } from '../../lib/theme'
+
 const variants = {
   primary: {
-    background: 'linear-gradient(135deg, #5856d6 0%, #7c6af7 100%)',
+    background: '#1d1d1f',
     color: '#fff', border: 'none',
-    boxShadow: '0 4px 14px rgba(88,86,214,0.3)',
+    boxShadow: '0 4px 14px rgba(0,0,0,0.22)',
   },
   secondary: {
     background: '#ffffff', color: '#3a3a3c',
@@ -10,8 +12,8 @@ const variants = {
     boxShadow: '0 1px 3px rgba(0,0,0,0.07)',
   },
   danger: {
-    background: 'rgba(255,59,48,0.08)', color: '#c0392b',
-    border: '1px solid rgba(255,59,48,0.2)',
+    background: TINT.negative.bg, color: TINT.negative.text,
+    border: `1px solid ${TINT.negative.border}`,
     boxShadow: 'none',
   },
   ghost: {
@@ -19,8 +21,8 @@ const variants = {
     border: 'none', boxShadow: 'none',
   },
   success: {
-    background: 'rgba(52,199,89,0.1)', color: '#1a8a3c',
-    border: '1px solid rgba(52,199,89,0.2)', boxShadow: 'none',
+    background: TINT.positive.bg, color: TINT.positive.text,
+    border: `1px solid ${TINT.positive.border}`, boxShadow: 'none',
   },
 }
 

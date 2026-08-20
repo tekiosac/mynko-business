@@ -1,12 +1,12 @@
-import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
+import AnimatedOutlet from './AnimatedOutlet'
 
 export default function Layout() {
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: '#f2f2f7', position: 'relative' }}>
       <div className="mesh-bg" />
       <Sidebar />
-      <main style={{
+      <main className="page-content" style={{
         flex: 1,
         marginLeft: '240px',
         padding: '36px 40px',
@@ -15,7 +15,7 @@ export default function Layout() {
         position: 'relative',
         zIndex: 1,
       }}>
-        <Outlet />
+        <AnimatedOutlet />
       </main>
     </div>
   )

@@ -34,6 +34,8 @@ export const CURRENT_LIABILITY_TYPES = ['credit', 'loan']
 // operación (S/ x US$). En soles siempre es 1. Los totales usan este T.C. propio,
 // no el de cierre, para no revaluar el histórico.
 export const mockTransactions = [
+  { id: '10', date: '2026-05-20', amount: 14200, type: 'income',  concept: 'direct_income',      invoiceId: null, category: 'Servicios', account: 'Cuenta Corriente BCP', currency: 'PEN', tipoCambio: 1, description: 'Consultoría mensual — mayo' },
+  { id: '11', date: '2026-05-15', amount: 8100,  type: 'expense', concept: 'operating_expense',  invoiceId: null, category: 'Otros gastos', account: 'Caja Chica', currency: 'PEN', tipoCambio: 1, description: 'Gastos operativos — mayo' },
   { id: '1', date: '2026-06-05', amount: 3500,  type: 'expense', concept: 'operating_expense',  invoiceId: null, category: 'Otros gastos', account: 'Caja Chica', currency: 'PEN', tipoCambio: 1, description: 'Material de oficina' },
   { id: '2', date: '2026-06-08', amount: 1200,  type: 'expense', concept: 'operating_expense',  invoiceId: null, category: 'Software', account: 'Tarjeta Corporativa BBVA', currency: 'PEN', tipoCambio: 1, description: 'Suscripción herramientas SaaS' },
   { id: '3', date: '2026-06-10', amount: 21240, type: 'expense', concept: 'supplier_payment',   invoiceId: '5', category: 'Alquiler', account: 'Cuenta Corriente BCP', currency: 'PEN', tipoCambio: 1, description: 'Pago factura F500-002891 - Arrendadora Metro' },
@@ -75,6 +77,57 @@ export const mockPayments = [
   { id: 'p1', facturaId: '3', movimientoCajaId: '7', montoPagado: 25960, fechaPago: '2026-07-05' },
   { id: 'p2', facturaId: '2', movimientoCajaId: '8', montoPagado: 10000, fechaPago: '2026-07-08' },
   { id: 'p3', facturaId: '5', movimientoCajaId: '3', montoPagado: 21240, fechaPago: '2026-06-10' },
+]
+
+// Productos de inventario. cup: Costo Unitario Promedio (NIIF PYMES Sección 13,
+// promedio ponderado). leadTimeDias/stockSeguridad/costoPedido/costoMantener
+// alimentan las fórmulas de Punto de Reposición (ROP) y Cantidad Económica de
+// Pedido (EOQ) en la sección de Reabastecimiento.
+export const mockProducts = [
+  { id: 'p1', sku: 'MOU-001', name: 'Mouse Inalámbrico Logitech', stockActual: 42, stockMinimo: 15, cup: 18.50, precioVenta: 39.90, leadTimeDias: 7,  stockSeguridad: 10, costoPedido: 25, costoMantener: 4.20 },
+  { id: 'p2', sku: 'TEC-014', name: 'Teclado Mecánico RGB',        stockActual: 18, stockMinimo: 10, cup: 45.00, precioVenta: 89.90, leadTimeDias: 10, stockSeguridad: 6,  costoPedido: 30, costoMantener: 9.00 },
+  { id: 'p3', sku: 'MON-007', name: 'Monitor 24" Full HD',         stockActual: 6,  stockMinimo: 5,  cup: 420.00, precioVenta: 699.00, leadTimeDias: 15, stockSeguridad: 3,  costoPedido: 60, costoMantener: 65.00 },
+  { id: 'p4', sku: 'CAB-022', name: 'Cable HDMI 2m',                stockActual: 85, stockMinimo: 30, cup: 6.50,  precioVenta: 14.90, leadTimeDias: 5,  stockSeguridad: 20, costoPedido: 15, costoMantener: 1.20 },
+  { id: 'p5', sku: 'SOP-003', name: 'Soporte Laptop Aluminio',      stockActual: 9,  stockMinimo: 8,  cup: 35.00, precioVenta: 69.90, leadTimeDias: 12, stockSeguridad: 5,  costoPedido: 20, costoMantener: 6.00 },
+  { id: 'p6', sku: 'AUD-011', name: 'Audífonos USB Diadema',        stockActual: 40, stockMinimo: 12, cup: 28.00, precioVenta: 55.00, leadTimeDias: 9,  stockSeguridad: 8,  costoPedido: 22, costoMantener: 5.00 },
+]
+
+// Movimientos de inventario. tipo: 'entrada' (compra) | 'salida' (venta) |
+// 'ajuste_entrada' (balance inicial) | 'ajuste_salida' (merma/robo/autoconsumo).
+// cupUnitario: costo unitario vigente al momento del movimiento (snapshot).
+// refInvoiceId: factura que originó el movimiento (null si es manual).
+export const mockInventoryMovements = [
+  { id: 'm1',  productId: 'p1', tipo: 'entrada', cantidad: 60, cupUnitario: 17.80,  fecha: '2026-06-02', motivo: 'Compra inicial', refInvoiceId: null },
+  { id: 'm2',  productId: 'p2', tipo: 'entrada', cantidad: 25, cupUnitario: 43.50,  fecha: '2026-06-04', motivo: 'Compra inicial', refInvoiceId: null },
+  { id: 'm3',  productId: 'p3', tipo: 'entrada', cantidad: 10, cupUnitario: 405.00, fecha: '2026-06-05', motivo: 'Compra inicial', refInvoiceId: null },
+  { id: 'm4',  productId: 'p4', tipo: 'entrada', cantidad: 120, cupUnitario: 6.20,  fecha: '2026-06-03', motivo: 'Compra inicial', refInvoiceId: null },
+  { id: 'm5',  productId: 'p5', tipo: 'entrada', cantidad: 20, cupUnitario: 33.50,  fecha: '2026-06-06', motivo: 'Compra inicial', refInvoiceId: null },
+  { id: 'm6',  productId: 'p6', tipo: 'entrada', cantidad: 45, cupUnitario: 27.00,  fecha: '2026-06-07', motivo: 'Compra inicial', refInvoiceId: null },
+
+  { id: 'm7',  productId: 'p1', tipo: 'salida', cantidad: 5, cupUnitario: 18.50, fecha: '2026-07-22', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm8',  productId: 'p1', tipo: 'salida', cantidad: 6, cupUnitario: 18.50, fecha: '2026-07-29', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm9',  productId: 'p1', tipo: 'salida', cantidad: 4, cupUnitario: 18.50, fecha: '2026-08-05', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm10', productId: 'p1', tipo: 'salida', cantidad: 8, cupUnitario: 18.50, fecha: '2026-08-10', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm11', productId: 'p1', tipo: 'salida', cantidad: 7, cupUnitario: 18.50, fecha: '2026-08-16', motivo: 'Venta mostrador', refInvoiceId: null },
+
+  { id: 'm12', productId: 'p2', tipo: 'salida', cantidad: 4, cupUnitario: 45.00, fecha: '2026-07-25', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm13', productId: 'p2', tipo: 'salida', cantidad: 5, cupUnitario: 45.00, fecha: '2026-08-08', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm14', productId: 'p2', tipo: 'salida', cantidad: 3, cupUnitario: 45.00, fecha: '2026-08-14', motivo: 'Venta mostrador', refInvoiceId: null },
+
+  { id: 'm15', productId: 'p3', tipo: 'salida', cantidad: 3, cupUnitario: 420.00, fecha: '2026-07-28', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm16', productId: 'p3', tipo: 'salida', cantidad: 4, cupUnitario: 420.00, fecha: '2026-08-12', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm17', productId: 'p3', tipo: 'salida', cantidad: 2, cupUnitario: 420.00, fecha: '2026-08-17', motivo: 'Venta mostrador', refInvoiceId: null },
+
+  { id: 'm18', productId: 'p4', tipo: 'salida', cantidad: 6, cupUnitario: 6.50, fecha: '2026-07-23', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm19', productId: 'p4', tipo: 'salida', cantidad: 7, cupUnitario: 6.50, fecha: '2026-08-03', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm20', productId: 'p4', tipo: 'salida', cantidad: 5, cupUnitario: 6.50, fecha: '2026-08-15', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm25', productId: 'p4', tipo: 'ajuste_salida', cantidad: 3, cupUnitario: 6.50, fecha: '2026-07-15', motivo: 'Merma — cables dañados', refInvoiceId: null },
+
+  { id: 'm21', productId: 'p5', tipo: 'salida', cantidad: 5, cupUnitario: 35.00, fecha: '2026-07-26', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm22', productId: 'p5', tipo: 'salida', cantidad: 6, cupUnitario: 35.00, fecha: '2026-08-09', motivo: 'Venta mostrador', refInvoiceId: null },
+  { id: 'm23', productId: 'p5', tipo: 'salida', cantidad: 4, cupUnitario: 35.00, fecha: '2026-08-18', motivo: 'Venta mostrador', refInvoiceId: null },
+
+  { id: 'm24', productId: 'p6', tipo: 'salida', cantidad: 1, cupUnitario: 28.00, fecha: '2026-08-01', motivo: 'Venta mostrador', refInvoiceId: null },
 ]
 
 export const mockCashFlow = [

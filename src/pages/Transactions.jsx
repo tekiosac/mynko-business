@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { TrendingUp, TrendingDown, Plus, Search, Info, Link2 } from 'lucide-react'
+import { TrendingUp, TrendingDown, Plus, Search, Info, Link2, Wallet, ArrowLeftRight } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
+import { TrendStatCard } from '../components/ui/TrendStatCard'
 import { Modal, FormField, Input, Select } from '../components/ui/Modal'
-import { formatCurrency, formatDate, frozenToBase } from '../lib/utils'
+import { formatCurrency, formatDate, frozenToBase, getMonthOverMonthChange, getQuarterOverQuarterChange } from '../lib/utils'
 import { TRANSACTION_CONCEPTS, conceptsForFlow, txAffectsPnL, conceptLabel } from '../lib/concepts'
 import { isOpen } from '../lib/invoices'
 import { mockCategories } from '../data/mockData'
 import { useFinance } from '../context/financeStore'
+import { TEXT_POSITIVE, TEXT_NEGATIVE, TEXT_WARNING, TEXT_INFO, TINT } from '../lib/theme'
 
 const filterOptions = ['Todos', 'Entradas', 'Salidas']
 
@@ -40,6 +42,24 @@ export default function Transactions() {
   const cashOut       = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + soles(t), 0)
   const result        = periodIncome - periodExpense
   const netCashFlow   = cashIn - cashOut
+
+  // Variación vs. el mes calendario anterior (mes más reciente con datos vs.
+  // el inmediatamente previo), para los badges de tendencia.
+  const incomeTrend = getMonthOverMonthChange(
+    transactions.filter(t => t.type === 'income' && txAffectsPnL(t)).map(t => ({ date: t.date, value: soles(t) }))
+  )
+  const expenseTrend = getMonthOverMonthChange(
+    transactions.filter(t => t.type === 'expense' && txAffectsPnL(t)).map(t => ({ date: t.date, value: soles(t) }))
+  )
+  const resultTrend = getMonthOverMonthChange(
+    transactions.filter(t => txAffectsPnL(t)).map(t => ({ date: t.date, value: t.type === 'income' ? soles(t) : -soles(t) }))
+  )
+  // El flujo de caja incluye cobros/pagos puntuales grandes (no solo lo
+  // recurrente), así que es más ruidoso mes a mes: se compara por trimestre.
+  const cashFlowTrend = getQuarterOverQuarterChange(
+    transactions.map(t => ({ date: t.date, value: t.type === 'income' ? soles(t) : -soles(t) }))
+  )
+  const currentQuarter = Math.floor(new Date().getMonth() / 3) + 1
 
   // Facturas abiertas que este movimiento puede abonar según el concepto elegido
   const openIssuedInvoices   = invoices.filter(i => i.type === 'issued' && isOpen(i))
@@ -108,37 +128,31 @@ export default function Transactions() {
 
       {/* Summary pills */}
       <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
-        {[
-          { label: 'Ingresos del periodo', value: formatCurrency(periodIncome, 'PEN'),  color: '#1a8a3c', bg: 'rgba(52,199,89,0.08)', border: 'rgba(52,199,89,0.18)', icon: <TrendingUp size={16} color="#1a8a3c" /> },
-          { label: 'Gastos del periodo',   value: formatCurrency(periodExpense, 'PEN'), color: '#c0392b', bg: 'rgba(255,59,48,0.08)', border: 'rgba(255,59,48,0.18)', icon: <TrendingDown size={16} color="#c0392b" /> },
-          { label: 'Resultado (utilidad)', value: formatCurrency(result, 'PEN'),        color: result >= 0 ? '#1a8a3c' : '#c0392b', bg: '#ffffff', border: 'rgba(0,0,0,0.09)', icon: null },
-          { label: 'Flujo de caja neto',   value: formatCurrency(netCashFlow, 'PEN'),   color: netCashFlow >= 0 ? '#5856d6' : '#c0392b', bg: 'rgba(88,86,214,0.06)', border: 'rgba(88,86,214,0.15)', icon: null },
-        ].map(({ label, value, color, bg, border, icon }) => (
-          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '14px 20px', background: bg, border: `1px solid ${border}`, borderRadius: '16px', flex: 1, minWidth: '160px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-            {icon && <div style={{ flexShrink: 0 }}>{icon}</div>}
-            <div>
-              <div style={{ fontSize: '11px', color: '#aeaeb2', fontWeight: '600', marginBottom: '3px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
-              <div style={{ fontSize: '18px', fontWeight: '800', color, letterSpacing: '-0.3px' }}>{value}</div>
-            </div>
-          </div>
-        ))}
+        <TrendStatCard label="Ingresos" icon={<TrendingUp size={15} strokeWidth={2.5} />} value={formatCurrency(periodIncome, 'PEN')} trendPct={incomeTrend.pct} trendSubtitle="Desde el último mes" color="#6DAD93" />
+        <TrendStatCard label="Gastos" icon={<TrendingDown size={15} strokeWidth={2.5} />} value={formatCurrency(periodExpense, 'PEN')} trendPct={expenseTrend.pct} trendSubtitle="Desde el último mes" color="#F0C4DD" />
+        <TrendStatCard label="Utilidades" icon={<Wallet size={15} strokeWidth={2.5} />} value={formatCurrency(result, 'PEN')} trendPct={resultTrend.pct} trendSubtitle="Desde el último mes" color="#F2EE68" />
+        <TrendStatCard
+          label="Flujo de caja (neto)" icon={<ArrowLeftRight size={15} strokeWidth={2.5} />} value={formatCurrency(netCashFlow, 'PEN')}
+          trendPct={cashFlowTrend.pct} trendSubtitle="Desde el trimestre anterior"
+          fallbackLabel={`Q${currentQuarter} en proceso`} color="#A9C3E6"
+        />
       </div>
 
       {/* Toolbar */}
       <div style={{ display: 'flex', gap: '10px', marginBottom: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ position: 'relative', flex: 1, minWidth: '200px' }}>
-          <Search size={14} style={{ position: 'absolute', left: '13px', top: '50%', transform: 'translateY(-50%)', color: '#aeaeb2' }} />
+          <Search size={14} style={{ position: 'absolute', left: '17px', top: '50%', transform: 'translateY(-50%)', color: '#aeaeb2' }} />
           <input placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)}
-            style={{ width: '100%', padding: '10px 14px 10px 38px', background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: '12px', color: '#1d1d1f', fontSize: '13px', outline: 'none', fontFamily: 'inherit', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }} />
+            style={{ width: '100%', padding: '12px 18px 12px 42px', background: '#fff', border: '1px solid rgba(0,0,0,0.06)', borderRadius: '22px', color: '#1d1d1f', fontSize: '13px', outline: 'none', fontFamily: 'inherit', boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }} />
         </div>
-        <div style={{ display: 'flex', gap: '3px', background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: '12px', padding: '4px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+        <div style={{ display: 'flex', gap: '4px', background: '#fff', border: '1px solid rgba(0,0,0,0.06)', borderRadius: '22px', padding: '5px', boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
           {filterOptions.map((f) => (
             <button key={f} onClick={() => setFilter(f)} style={{
-              padding: '7px 16px', borderRadius: '9px', border: 'none',
-              background: filter === f ? 'linear-gradient(135deg, #5856d6, #7c6af7)' : 'transparent',
+              padding: '8px 18px', borderRadius: '18px', border: 'none',
+              background: filter === f ? '#1d1d1f' : 'transparent',
               color: filter === f ? '#fff' : '#6e6e73',
               fontSize: '13px', fontWeight: '600', cursor: 'pointer', fontFamily: 'inherit',
-              boxShadow: filter === f ? '0 2px 8px rgba(88,86,214,0.25)' : 'none',
+              boxShadow: filter === f ? '0 2px 8px rgba(0,0,0,0.2)' : 'none',
               transition: 'all 0.18s',
             }}>
               {f}
@@ -148,7 +162,7 @@ export default function Transactions() {
       </div>
 
       {/* Table */}
-      <Card style={{ padding: 0, overflow: 'hidden' }}>
+      <Card style={{ padding: 0, overflow: 'hidden', borderRadius: '26px' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ borderBottom: '1px solid rgba(0,0,0,0.06)', background: '#f9f9fb' }}>
@@ -169,10 +183,10 @@ export default function Transactions() {
                 <td style={{ padding: '13px 20px', fontSize: '12px', color: '#aeaeb2', whiteSpace: 'nowrap', fontWeight: '500' }}>{formatDate(tx.date)}</td>
                 <td style={{ padding: '13px 20px', fontSize: '13px', color: '#1d1d1f', fontWeight: '600' }}>
                   {tx.description}
-                  {tx.invoiceId && <Link2 size={11} style={{ marginLeft: '6px', verticalAlign: '-1px', color: '#5856d6' }} />}
+                  {tx.invoiceId && <Link2 size={11} style={{ marginLeft: '6px', verticalAlign: '-1px', color: TEXT_INFO }} />}
                 </td>
                 <td style={{ padding: '13px 20px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: '700', color: tx.type === 'income' ? '#1a8a3c' : '#c0392b' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: '700', color: tx.type === 'income' ? TEXT_POSITIVE : TEXT_NEGATIVE }}>
                     {tx.type === 'income' ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
                     {conceptLabel(tx)}
                   </div>
@@ -183,7 +197,7 @@ export default function Transactions() {
                 <td style={{ padding: '13px 20px' }}><Badge variant="muted">{tx.category}</Badge></td>
                 <td style={{ padding: '13px 20px', fontSize: '12px', color: '#6e6e73' }}>{tx.account}</td>
                 <td style={{ padding: '13px 20px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <div style={{ fontSize: '14px', fontWeight: '800', color: tx.type === 'income' ? '#1a8a3c' : '#c0392b' }}>
+                  <div style={{ fontSize: '14px', fontWeight: '800', color: tx.type === 'income' ? TEXT_POSITIVE : TEXT_NEGATIVE }}>
                     {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount, tx.currency)}
                   </div>
                   {tx.currency === 'USD' && (
@@ -248,7 +262,7 @@ export default function Transactions() {
                 ))}
               </Select>
               {invoiceOptions.length === 0 && (
-                <div style={{ fontSize: '11px', color: '#b36200', marginTop: '6px', fontWeight: '500' }}>
+                <div style={{ fontSize: '11px', color: TEXT_WARNING, marginTop: '6px', fontWeight: '500' }}>
                   No hay facturas {conceptMeta.linksInvoice === 'issued' ? 'emitidas' : 'recibidas'} pendientes. Regístrala primero en Facturas.
                 </div>
               )}
@@ -261,8 +275,8 @@ export default function Transactions() {
           )}
 
           {/* Impacto del concepto elegido en los módulos */}
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', padding: '10px 14px', marginBottom: '14px', background: conceptMeta.affectsPnL ? 'rgba(52,199,89,0.06)' : 'rgba(88,86,214,0.06)', border: `1px solid ${conceptMeta.affectsPnL ? 'rgba(52,199,89,0.15)' : 'rgba(88,86,214,0.15)'}`, borderRadius: '12px' }}>
-            <Info size={13} style={{ flexShrink: 0, marginTop: '1px', color: conceptMeta.affectsPnL ? '#1a8a3c' : '#5856d6' }} />
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', padding: '10px 14px', marginBottom: '14px', background: conceptMeta.affectsPnL ? TINT.positive.bg : TINT.info.bg, border: `1px solid ${conceptMeta.affectsPnL ? TINT.positive.border : TINT.info.border}`, borderRadius: '12px' }}>
+            <Info size={13} style={{ flexShrink: 0, marginTop: '1px', color: conceptMeta.affectsPnL ? TEXT_POSITIVE : TEXT_INFO }} />
             <span style={{ fontSize: '12px', color: '#6e6e73', lineHeight: 1.45 }}>{conceptMeta.impact}</span>
           </div>
 

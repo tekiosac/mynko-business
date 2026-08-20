@@ -36,7 +36,11 @@ export function getLiquidity(accounts, rate) {
 // Estado de Resultados (devengado) en soles.
 // Ventas = subtotales de facturas emitidas (no anuladas) + ingresos directos.
 // Las cobranzas NO son ventas (ya se contaron al emitir la factura).
-export function getIncomeStatement(invoices, transactions, rate) {
+// movements: movimientos de inventario (ver src/context/InventoryContext.jsx).
+// El Costo de Ventas de mercadería sale del consumo real de stock (salidas ×
+// CUP vigente), no de la factura de compra — la compra capitaliza inventario
+// (activo) y su costo se reconoce recién cuando esa unidad se vende.
+export function getIncomeStatement(invoices, transactions, movements = [], rate) {
   const salesInvoices = invoices.filter(i => i.type === 'issued' && i.estado !== 'anulada')
   const ventasFacturadas = salesInvoices.reduce((s, i) => s + invSubtotalSoles(i, rate), 0)
   const ingresosDirectos = transactions
@@ -44,9 +48,21 @@ export function getIncomeStatement(invoices, transactions, rate) {
     .reduce((s, t) => s + frozenToBase(t, rate), 0)
   const ventas = ventasFacturadas + ingresosDirectos
 
+  // Facturas de compra que ya se registraron como entrada de inventario: su
+  // costo se reconoce vía consumo de stock más abajo, no aquí (evita doble conteo).
+  const invoiceIdsCapitalizados = new Set(movements.map(m => m.refInvoiceId).filter(Boolean))
+
   let costoVentas = 0, gastosAdmin = 0
-  // Compras (facturas recibidas) como costo/gasto devengado, por grupo de la factura.
+  // Consumo de inventario (salidas reales por venta) al CUP vigente.
+  const costoVentasInventario = movements
+    .filter(m => m.tipo === 'salida')
+    .reduce((s, m) => s + m.cantidad * m.cupUnitario, 0)
+  costoVentas += costoVentasInventario
+
+  // Compras (facturas recibidas) como costo/gasto devengado, por grupo de la
+  // factura — solo las que NO se capitalizaron como inventario.
   for (const i of invoices.filter(i => i.type === 'received' && i.estado !== 'anulada')) {
+    if (invoiceIdsCapitalizados.has(i.id)) continue
     const val = invSubtotalSoles(i, rate)
     if (i.grupo === 'costo_ventas') costoVentas += val
     else gastosAdmin += val

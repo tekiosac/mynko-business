@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect } from 'react'
+import { TEXT_NEGATIVE } from '../../lib/theme'
 
 export function Modal({ isOpen, onClose, title, children, width = '500px' }) {
   useEffect(() => {
@@ -58,7 +59,7 @@ export function FormField({ label, children, error }) {
         {label}
       </label>
       {children}
-      {error && <span style={{ fontSize: '12px', color: '#c0392b', marginTop: '5px', display: 'block' }}>{error}</span>}
+      {error && <span style={{ fontSize: '12px', color: TEXT_NEGATIVE, marginTop: '5px', display: 'block' }}>{error}</span>}
     </div>
   )
 }
@@ -76,7 +77,7 @@ export function Input({ ...props }) {
   return (
     <input {...props}
       style={{ ...inputStyle, ...props.style }}
-      onFocus={(e) => { e.target.style.borderColor = 'rgba(88,86,214,0.5)'; e.target.style.boxShadow = '0 0 0 3px rgba(88,86,214,0.1)'; props.onFocus?.(e) }}
+      onFocus={(e) => { e.target.style.borderColor = 'rgba(0,0,0,0.35)'; e.target.style.boxShadow = '0 0 0 3px rgba(0,0,0,0.08)'; props.onFocus?.(e) }}
       onBlur={(e)  => { e.target.style.borderColor = 'rgba(0,0,0,0.1)'; e.target.style.boxShadow = 'none'; props.onBlur?.(e) }}
     />
   )
@@ -86,7 +87,7 @@ export function Select({ children, ...props }) {
   return (
     <select {...props}
       style={{ ...inputStyle, cursor: 'pointer', ...props.style }}
-      onFocus={(e) => { e.target.style.borderColor = 'rgba(88,86,214,0.5)'; e.target.style.boxShadow = '0 0 0 3px rgba(88,86,214,0.1)' }}
+      onFocus={(e) => { e.target.style.borderColor = 'rgba(0,0,0,0.35)'; e.target.style.boxShadow = '0 0 0 3px rgba(0,0,0,0.08)' }}
       onBlur={(e)  => { e.target.style.borderColor = 'rgba(0,0,0,0.1)'; e.target.style.boxShadow = 'none' }}
     >
       {children}

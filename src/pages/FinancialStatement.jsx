@@ -1,16 +1,21 @@
 import { useState } from 'react'
-import { Wallet, CreditCard, Banknote, Landmark, Plus, Trash2, CheckCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Wallet, CreditCard, Banknote, Landmark, Package, Plus, Trash2, CheckCircle, ArrowRight, Scale, TrendingDown } from 'lucide-react'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
+import { TrendStatCard } from '../components/ui/TrendStatCard'
 import { Modal, FormField, Input, Select } from '../components/ui/Modal'
 import { formatCurrency, getFinancialTotals, isLiabilityAccount } from '../lib/utils'
+import { valorInventario } from '../lib/inventory'
 import { useFinance } from '../context/financeStore'
+import { useInventory } from '../context/inventoryStore'
+import { POSITIVE, NEGATIVE, WARNING, INFO, BRAND_DARK, TEXT_POSITIVE, TEXT_NEGATIVE } from '../lib/theme'
 
 const accountConfig = {
-  bank:   { icon: Wallet,     label: 'Banco',    gradient: 'linear-gradient(135deg, #5856d6, #7c6af7)', shadow: 'rgba(88,86,214,0.25)',  bg: 'rgba(88,86,214,0.06)',  border: 'rgba(88,86,214,0.15)' },
-  cash:   { icon: Banknote,   label: 'Caja',     gradient: 'linear-gradient(135deg, #34c759, #30d158)', shadow: 'rgba(52,199,89,0.25)',   bg: 'rgba(52,199,89,0.06)',  border: 'rgba(52,199,89,0.15)' },
-  credit: { icon: CreditCard, label: 'Crédito',  gradient: 'linear-gradient(135deg, #ff3b30, #ff6961)', shadow: 'rgba(255,59,48,0.25)',   bg: 'rgba(255,59,48,0.06)',  border: 'rgba(255,59,48,0.15)' },
-  loan:   { icon: Landmark,   label: 'Préstamo', gradient: 'linear-gradient(135deg, #ff9500, #ffb340)', shadow: 'rgba(255,149,0,0.25)',   bg: 'rgba(255,149,0,0.06)',  border: 'rgba(255,149,0,0.15)' },
+  bank:   { icon: Wallet,     label: 'Banco',    solid: INFO,     shadow: 'rgba(169,195,230,0.5)',  bg: 'rgba(169,195,230,0.14)', border: 'rgba(169,195,230,0.3)' },
+  cash:   { icon: Banknote,   label: 'Caja',     solid: POSITIVE, shadow: 'rgba(109,173,147,0.5)',  bg: 'rgba(109,173,147,0.12)', border: 'rgba(109,173,147,0.3)' },
+  credit: { icon: CreditCard, label: 'Crédito',  solid: NEGATIVE, shadow: 'rgba(240,196,221,0.6)',  bg: 'rgba(240,196,221,0.2)',  border: 'rgba(240,196,221,0.4)' },
+  loan:   { icon: Landmark,   label: 'Préstamo', solid: WARNING,  shadow: 'rgba(242,238,104,0.6)',  bg: 'rgba(242,238,104,0.2)',  border: 'rgba(242,238,104,0.4)' },
 }
 
 // Naturaleza contable por defecto según el tipo de cuenta
@@ -18,10 +23,12 @@ const defaultNature = { bank: 'asset', cash: 'asset', credit: 'liability', loan:
 
 export default function FinancialStatement() {
   const { accounts, addAccount, deleteAccount, exchangeRate, setExchangeRate } = useFinance()
+  const { products } = useInventory()
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState({ name: '', type: 'bank', nature: 'asset', balance: '', currency: 'PEN' })
 
-  const { totalAssets, totalLiabilities, equity } = getFinancialTotals(accounts, exchangeRate)
+  const inventoryValue = valorInventario(products)
+  const { totalAssets, totalLiabilities, equity } = getFinancialTotals(accounts, exchangeRate, inventoryValue)
   const assetAccounts = accounts.filter(a => !isLiabilityAccount(a))
   const liabilityAccounts = accounts.filter(isLiabilityAccount)
 
@@ -53,17 +60,10 @@ export default function FinancialStatement() {
       </div>
 
       {/* Summary: Activo = Pasivo + Patrimonio (en soles) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '14px' }}>
-        {[
-          { label: 'Total activos', value: formatCurrency(totalAssets, 'PEN'),      color: '#1a8a3c', bg: 'rgba(52,199,89,0.07)', border: 'rgba(52,199,89,0.15)' },
-          { label: 'Total pasivos', value: formatCurrency(totalLiabilities, 'PEN'), color: '#c0392b', bg: 'rgba(255,59,48,0.07)', border: 'rgba(255,59,48,0.15)' },
-          { label: 'Patrimonio',    value: formatCurrency(equity, 'PEN'),           color: equity >= 0 ? '#5856d6' : '#c0392b', bg: 'rgba(88,86,214,0.06)', border: 'rgba(88,86,214,0.15)' },
-        ].map(({ label, value, color, bg, border }) => (
-          <div key={label} style={{ padding: '20px 24px', background: bg, border: `1px solid ${border}`, borderRadius: '20px', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
-            <div style={{ fontSize: '11px', color: '#aeaeb2', fontWeight: '600', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color, letterSpacing: '-0.5px' }}>{value}</div>
-          </div>
-        ))}
+      <div style={{ display: 'flex', gap: '12px', marginBottom: '14px', flexWrap: 'wrap' }}>
+        <TrendStatCard label="Total activos" icon={<Wallet size={15} strokeWidth={2.5} />} value={formatCurrency(totalAssets, 'PEN')} color={POSITIVE} />
+        <TrendStatCard label="Total pasivos" icon={<TrendingDown size={15} strokeWidth={2.5} />} value={formatCurrency(totalLiabilities, 'PEN')} color={NEGATIVE} />
+        <TrendStatCard label="Patrimonio" icon={<Scale size={15} strokeWidth={2.5} />} value={formatCurrency(equity, 'PEN')} color={equity >= 0 ? INFO : NEGATIVE} />
       </div>
 
       {/* Ecuación contable fundamental */}
@@ -73,25 +73,26 @@ export default function FinancialStatement() {
         background: '#fff', border: '1px solid rgba(0,0,0,0.07)', borderRadius: '16px',
         boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
       }}>
-        <CheckCircle size={16} color="#1a8a3c" strokeWidth={2.5} />
+        <CheckCircle size={16} color={TEXT_POSITIVE} strokeWidth={2.5} />
         <span style={{ fontSize: '13px', fontWeight: '700', color: '#1d1d1f' }}>Activo = Pasivo + Patrimonio</span>
         <span style={{ fontSize: '13px', color: '#6e6e73', fontWeight: '500' }}>
           {formatCurrency(totalAssets, 'PEN')} = {formatCurrency(totalLiabilities, 'PEN')} + {formatCurrency(equity, 'PEN')}
         </span>
-        <span style={{ marginLeft: 'auto', fontSize: '11px', fontWeight: '600', color: '#1a8a3c' }}>Ecuación balanceada · en soles</span>
+        <span style={{ marginLeft: 'auto', fontSize: '11px', fontWeight: '600', color: TEXT_POSITIVE }}>Ecuación balanceada · en soles</span>
       </div>
 
       {/* Activos */}
-      <SectionLabel color="#1a8a3c">Activos · Saldo deudor</SectionLabel>
+      <SectionLabel color={POSITIVE}>Activos · Saldo deudor</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '14px', marginBottom: '28px' }}>
         {assetAccounts.map((acc) => (
           <AccountCard key={acc.id} account={acc} onDelete={() => deleteAccount(acc.id)} />
         ))}
+        <InventoryValueCard value={inventoryValue} />
         <AddPlaceholder onClick={() => setShowModal(true)} />
       </div>
 
       {/* Pasivos */}
-      <SectionLabel color="#c0392b">Pasivos · Saldo acreedor</SectionLabel>
+      <SectionLabel color={NEGATIVE}>Pasivos · Saldo acreedor</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '14px' }}>
         {liabilityAccounts.map((acc) => (
           <AccountCard key={acc.id} account={acc} onDelete={() => deleteAccount(acc.id)} />
@@ -163,12 +164,12 @@ function AccountCard({ account, onDelete }) {
       <div style={{ position: 'absolute', top: 0, right: 0, width: '80px', height: '80px', background: `radial-gradient(circle, ${cfg.shadow} 0%, transparent 70%)`, pointerEvents: 'none', opacity: 0.4 }} />
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
-        <div style={{ width: '46px', height: '46px', borderRadius: '15px', background: cfg.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 4px 12px ${cfg.shadow}` }}>
-          <Icon size={22} color="#fff" strokeWidth={2} />
+        <div style={{ width: '46px', height: '46px', borderRadius: '15px', background: cfg.solid, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 4px 12px ${cfg.shadow}` }}>
+          <Icon size={22} color="#16281f" strokeWidth={2} />
         </div>
         <button onClick={onDelete}
           style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#aeaeb2', padding: '4px', borderRadius: '8px', transition: 'color 0.15s' }}
-          onMouseEnter={(e) => e.currentTarget.style.color = '#c0392b'}
+          onMouseEnter={(e) => e.currentTarget.style.color = TEXT_NEGATIVE}
           onMouseLeave={(e) => e.currentTarget.style.color = '#aeaeb2'}
         >
           <Trash2 size={15} />
@@ -183,11 +184,39 @@ function AccountCard({ account, onDelete }) {
 
       <div style={{ marginTop: '18px', paddingTop: '16px', borderTop: '1px solid rgba(0,0,0,0.06)' }}>
         <div style={{ fontSize: '11px', color: '#aeaeb2', marginBottom: '5px', fontWeight: '500' }}>{liability ? 'Saldo adeudado' : 'Saldo actual'}</div>
-        <div style={{ fontSize: '28px', fontWeight: '900', color: liability ? '#c0392b' : '#1d1d1f', letterSpacing: '-0.8px' }}>
+        <div style={{ fontSize: '28px', fontWeight: '900', color: liability ? TEXT_NEGATIVE : '#1d1d1f', letterSpacing: '-0.8px' }}>
           {formatCurrency(Math.abs(account.balance), account.currency)}
         </div>
       </div>
     </div>
+  )
+}
+
+function InventoryValueCard({ value }) {
+  return (
+    <Link to="/inventory/catalog" style={{
+      background: '#fff', border: '1px solid rgba(0,0,0,0.07)',
+      borderRadius: '22px', padding: '24px',
+      boxShadow: '0 1px 4px rgba(0,0,0,0.06)', transition: 'all 0.2s', position: 'relative', overflow: 'hidden',
+      textDecoration: 'none', display: 'block',
+    }}
+      onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 6px 20px rgba(0,0,0,0.1)' }}
+      onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 1px 4px rgba(0,0,0,0.06)' }}
+    >
+      <div style={{ position: 'absolute', top: 0, right: 0, width: '80px', height: '80px', background: 'radial-gradient(circle, rgba(169,195,230,0.4) 0%, transparent 70%)', pointerEvents: 'none', opacity: 0.4 }} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
+        <div style={{ width: '46px', height: '46px', borderRadius: '15px', background: INFO, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(169,195,230,0.5)' }}>
+          <Package size={22} color="#16281f" strokeWidth={2} />
+        </div>
+        <ArrowRight size={15} color="#aeaeb2" />
+      </div>
+      <div style={{ marginBottom: '4px', fontSize: '15px', fontWeight: '700', color: '#1d1d1f' }}>Inventario</div>
+      <Badge variant="muted">Valorizado a CUP</Badge>
+      <div style={{ marginTop: '18px', paddingTop: '16px', borderTop: '1px solid rgba(0,0,0,0.06)' }}>
+        <div style={{ fontSize: '11px', color: '#aeaeb2', marginBottom: '5px', fontWeight: '500' }}>Valor actual</div>
+        <div style={{ fontSize: '28px', fontWeight: '900', color: '#1d1d1f', letterSpacing: '-0.8px' }}>{formatCurrency(value, 'PEN')}</div>
+      </div>
+    </Link>
   )
 }
 
@@ -199,7 +228,7 @@ function AddPlaceholder({ onClick }) {
       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
       gap: '10px', cursor: 'pointer', color: '#aeaeb2', transition: 'all 0.18s', fontFamily: 'inherit',
     }}
-      onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'rgba(88,86,214,0.4)'; e.currentTarget.style.color = '#5856d6'; e.currentTarget.style.background = 'rgba(88,86,214,0.04)' }}
+      onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'rgba(0,0,0,0.3)'; e.currentTarget.style.color = BRAND_DARK; e.currentTarget.style.background = 'rgba(0,0,0,0.03)' }}
       onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'rgba(0,0,0,0.12)'; e.currentTarget.style.color = '#aeaeb2'; e.currentTarget.style.background = 'transparent' }}
     >
       <div style={{ width: '44px', height: '44px', borderRadius: '14px', border: '1.5px dashed currentColor', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

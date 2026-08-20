@@ -1,18 +1,20 @@
 import { useState } from 'react'
-import { Plus, Search, Mail, Phone, Trash2 } from 'lucide-react'
+import { Plus, Search, Mail, Phone, Trash2, Users, UserCheck, Truck } from 'lucide-react'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
+import { TrendStatCard } from '../components/ui/TrendStatCard'
 import { Modal, FormField, Input, Select } from '../components/ui/Modal'
 import { mockContacts } from '../data/mockData'
+import { POSITIVE, NEGATIVE, WARNING, INFO, BRAND_DARK, TEXT_NEGATIVE } from '../lib/theme'
 
 const tabs = ['Todos', 'Clientes', 'Proveedores']
 
 const avatarPalette = [
-  ['#5856d6', '#7c6af7'],
-  ['#34c759', '#30d158'],
-  ['#ff3b30', '#ff6961'],
-  ['#007aff', '#409cff'],
-  ['#ff9500', '#ffb340'],
+  { bg: BRAND_DARK, text: '#ffffff' },
+  { bg: POSITIVE,   text: '#16281f' },
+  { bg: NEGATIVE,   text: '#16281f' },
+  { bg: INFO,       text: '#16281f' },
+  { bg: WARNING,    text: '#16281f' },
 ]
 
 export default function Contacts() {
@@ -49,17 +51,10 @@ export default function Contacts() {
       </div>
 
       {/* Summary */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '20px' }}>
-        {[
-          { label: 'Total',       value: contacts.length, color: '#1d1d1f', bg: '#fff',                    border: 'rgba(0,0,0,0.09)' },
-          { label: 'Clientes',    value: customers,        color: '#1a8a3c', bg: 'rgba(52,199,89,0.07)',  border: 'rgba(52,199,89,0.15)' },
-          { label: 'Proveedores', value: suppliers,         color: '#5856d6', bg: 'rgba(88,86,214,0.07)', border: 'rgba(88,86,214,0.15)' },
-        ].map(({ label, value, color, bg, border }) => (
-          <div key={label} style={{ padding: '20px 24px', background: bg, border: `1px solid ${border}`, borderRadius: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-            <div style={{ fontSize: '11px', color: '#aeaeb2', fontWeight: '600', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</div>
-            <div style={{ fontSize: '32px', fontWeight: '900', color, letterSpacing: '-1px' }}>{value}</div>
-          </div>
-        ))}
+      <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
+        <TrendStatCard label="Total" icon={<Users size={15} strokeWidth={2.5} />} value={contacts.length} color={INFO} />
+        <TrendStatCard label="Clientes" icon={<UserCheck size={15} strokeWidth={2.5} />} value={customers} color={POSITIVE} />
+        <TrendStatCard label="Proveedores" icon={<Truck size={15} strokeWidth={2.5} />} value={suppliers} color={WARNING} />
       </div>
 
       {/* Toolbar */}
@@ -68,10 +63,10 @@ export default function Contacts() {
           {tabs.map((t) => (
             <button key={t} onClick={() => setTab(t)} style={{
               padding: '7px 16px', borderRadius: '9px', border: 'none',
-              background: tab === t ? 'linear-gradient(135deg, #5856d6, #7c6af7)' : 'transparent',
+              background: tab === t ? BRAND_DARK : 'transparent',
               color: tab === t ? '#fff' : '#6e6e73',
               fontSize: '13px', fontWeight: '600', cursor: 'pointer', fontFamily: 'inherit',
-              boxShadow: tab === t ? '0 2px 8px rgba(88,86,214,0.25)' : 'none',
+              boxShadow: tab === t ? '0 2px 8px rgba(0,0,0,0.2)' : 'none',
               transition: 'all 0.18s',
             }}>{t}</button>
           ))}
@@ -86,7 +81,7 @@ export default function Contacts() {
       {/* Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '14px' }}>
         {filtered.map((contact, idx) => {
-          const [c1, c2] = avatarPalette[idx % avatarPalette.length]
+          const avatar = avatarPalette[idx % avatarPalette.length]
           const initials = contact.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()
           return (
             <div key={contact.id} style={{
@@ -101,10 +96,10 @@ export default function Contacts() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '13px' }}>
                   <div style={{
                     width: '46px', height: '46px', borderRadius: '15px',
-                    background: `linear-gradient(135deg, ${c1}, ${c2})`,
+                    background: avatar.bg,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: '16px', fontWeight: '800', color: '#fff', flexShrink: 0,
-                    boxShadow: `0 3px 10px ${c1}40`,
+                    fontSize: '16px', fontWeight: '800', color: avatar.text, flexShrink: 0,
+                    boxShadow: `0 3px 10px ${avatar.bg}40`,
                   }}>
                     {initials}
                   </div>
@@ -117,7 +112,7 @@ export default function Contacts() {
                 </div>
                 <button onClick={() => setContacts(contacts.filter(c => c.id !== contact.id))}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#aeaeb2', padding: '4px', borderRadius: '8px', transition: 'color 0.15s' }}
-                  onMouseEnter={(e) => e.currentTarget.style.color = '#c0392b'}
+                  onMouseEnter={(e) => e.currentTarget.style.color = TEXT_NEGATIVE}
                   onMouseLeave={(e) => e.currentTarget.style.color = '#aeaeb2'}
                 >
                   <Trash2 size={14} />
